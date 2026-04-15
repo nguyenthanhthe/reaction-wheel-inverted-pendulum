@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inverted Pendulum — Control Dashboard</title>
+  <style>
+    /* ====== RESET & BASE ====== */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Consolas', 'Courier New', monospace;
+      background: #ffffff;
+      color: #000000;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    /* ====== HEADER BAR ====== */
+    .header {
+      background: #f0f0f0;
+      border-bottom: 2px solid #000;
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .ws-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .ws-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #c00;
+      border: 1px solid #000;
+    }
+    .ws-dot.live { background: #0a0; }
+
+    /* ====== ERROR BANNER ====== */
+    .error-banner {
+      display: none;
+      background: #fff0f0;
+      border: 1px solid #c00;
+      color: #c00;
+      text-align: center;
+      padding: 4px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .error-banner.show { display: block; }
+
+    /* ====== CONTROL PANEL ====== */
+    .control-panel {
+      border-bottom: 1px solid #000;
+      padding: 8px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 6px 16px;
+      background: #f8f8f8;
+    }
+    .pid-block {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .pid-block label {
+      font-weight: 700;
+      font-size: 12px;
+      min-width: 50px;
+      text-align: right;
+    }
+    .pid-input {
+      width: 80px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 13px;
+      padding: 3px 4px;
+      border: 1px solid #000;
+      background: #fff;
+      text-align: right;
+    }
+    .pid-input:focus { outline: 2px solid #06f; }
+
+    .separator {
+      width: 1px;
+      height: 28px;
+      background: #999;
+      margin: 0 4px;
+    }
+
+    .btn {
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 14px;
+      border: 1px solid #000;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .btn-save {
+      background: #ddd;
+      color: #000;
+    }
+    .btn-save:hover { background: #bbb; }
+    .btn-save:active { background: #999; }
+
+    .btn-cal {
+      background: #eee;
+      color: #000;
+    }
+    .btn-cal:hover { background: #ccc; }
+    .btn-cal:active { background: #aaa; }
+    .btn-cal:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-send {
+      background: #e8e8e8;
+      color: #000;
+    }
+    .btn-send:hover { background: #ccc; }
+
+    .status-msg {
+      font-size: 11px;
+      font-weight: 700;
+      margin-left: 4px;
+    }
+    .status-msg.ok { color: #070; }
+    .status-msg.cal { color: #960; }
+
+    /* ====== MAIN LAYOUT: TABLE LEFT + CHARTS RIGHT ====== */
+    .main {
+      display: flex;
+      height: calc(100vh - 110px);
+      border-top: 1px solid #000;
+    }
+
+    /* --- Left: Raw Data Table --- */
+    .table-panel {
+      width: 30%;
+      min-width: 280px;
+      border-right: 2px solid #000;
+      display: flex;
+      flex-direction: column;
+    }
+    .table-panel h3 {
+      font-size: 12px;
+      text-transform: uppercase;
+      padding: 6px 8px;
+      background: #f0f0f0;
+      border-bottom: 1px solid #000;
+      letter-spacing: 0.5px;
+    }
+    .table-wrap {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #e8e8e8;
+      border-bottom: 2px solid #000;
+      padding: 4px 6px;
+      text-align: right;
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      z-index: 1;
+    }
+    thead th:first-child { text-align: left; }
+    tbody td {
+      padding: 2px 6px;
+      text-align: right;
+      border-bottom: 1px solid #e0e0e0;
+      font-variant-numeric: tabular-nums;
+    }
+    tbody td:first-child { text-align: left; }
+    tbody tr:nth-child(even) { background: #f9f9f9; }
+    tbody tr:last-child { background: #ffffdd; }
+
+    /* --- Right: Charts Stack --- */
+    .charts-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .chart-slot {
+      flex: 1;
+      border-bottom: 1px solid #000;
+      padding: 4px 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .chart-slot:last-child { border-bottom: none; }
+    .chart-slot h3 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+      flex-shrink: 0;
+    }
+    .chart-slot canvas {
+      flex: 1;
+      width: 100% !important;
+      min-height: 0;
+    }
+
+    /* ====== RESPONSIVE ====== */
+    @media (max-width: 750px) {
+      .main { flex-direction: column; height: auto; }
+      .table-panel { width: 100%; max-height: 250px; border-right: none; border-bottom: 2px solid #000; }
+      .charts-panel { min-height: 500px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ====== HEADER ====== -->
+  <div class="header">
+    <h1>Inverted Pendulum — Control Dashboard</h1>
+    <div class="ws-status">
+      <div class="ws-dot" id="wsDot"></div>
+      <span id="wsLabel">DISCONNECTED</span>
+    </div>
+  </div>
+
+  <!-- ====== I2C ERROR BANNER ====== -->
+  <div class="error-banner" id="errorBanner">!! I2C BUS FAULT — MPU6050 COMMUNICATION ERROR !!</div>
+
+  <!-- ====== CONTROL PANEL ====== -->
+  <div class="control-panel">
+    <!-- Velocity PID -->
+    <span style="font-weight:700; font-size:11px; text-transform:uppercase; color:#555;">Vel:</span>
+    <div class="pid-block">
+      <label>Kp</label>
+      <input type="number" id="pv_num" class="pid-input" min="0" max="100" step="0.0001" value="0.0000">
+    </div>
+    <div class="pid-block">
+      <label>Ki</label>
+      <input type="number" id="iv_num" class="pid-input" min="0" max="10" step="0.0001" value="0.0000">
+    </div>
+    <div class="pid-block">
+      <label>Kd</label>
+      <input type="number" id="dv_num" class="pid-input" min="0" max="10" step="0.0001" value="0.0000">
+    </div>
+
+    <div class="separator"></div>
+
+    <!-- Angle PID -->
+    <span style="font-weight:700; font-size:11px; text-transform:uppercase; color:#555;">Ang:</span>
+    <div class="pid-block">
+      <label>Kp</label>
+      <input type="number" id="pa_num" class="pid-input" min="0" max="200" step="0.0001" value="60.0000">
+    </div>
+    <div class="pid-block">
+      <label>Ki</label>
+      <input type="number" id="ia_num" class="pid-input" min="0" max="50" step="0.0001" value="1.5000">
+    </div>
+    <div class="pid-block">
+      <label>Kd</label>
+      <input type="number" id="da_num" class="pid-input" min="0" max="50" step="0.0001" value="1.5000">
+    </div>
+
+    <div class="separator"></div>
+
+    <button class="btn btn-send" id="btnSendPID" onclick="sendPID()">Send PID</button>
+    <button class="btn btn-save" id="btnSavePID" onclick="savePID()">Save to NVS</button>
+    <button class="btn btn-cal" id="btnCal" onclick="doCalibrate()">Set 0°</button>
+
+    <span class="status-msg" id="statusMsg"></span>
+  </div>
+
+  <!-- ====== MAIN AREA ====== -->
+  <div class="main">
+
+    <!-- LEFT: Raw Data Table -->
+    <div class="table-panel">
+      <h3>Raw Telemetry Log</h3>
+      <div class="table-wrap" id="tableWrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time (s)</th>
+              <th>Angle (°)</th>
+              <th>Speed (PPS)</th>
+              <th>PWM</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- RIGHT: 3 Stacked Charts -->
+    <div class="charts-panel">
+      <div class="chart-slot">
+        <h3>Pendulum Angle (°)</h3>
+        <canvas id="angleChart"></canvas>
+      </div>
+      <div class="chart-slot">
+        <h3>Wheel Speed (PPS)</h3>
+        <canvas id="speedChart"></canvas>
+      </div>
+      <div class="chart-slot">
+        <h3>Output PWM</h3>
+        <canvas id="pwmChart"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Chart.js from LittleFS -->
+  <script src="/chart.min.js"></script>
+
+  <script>
+    // ================================================================
+    // CONSTANTS
+    // ================================================================
+    const MAX_POINTS = 300;       // Chart rolling window (~30s at 10Hz)
+    const MAX_TABLE_ROWS = 50;    // Visible log rows
+    const WS_RECONNECT_MS = 2000;
+
+    // ================================================================
+    // STATE
+    // ================================================================
+    let ws = null;
+    let sampleIndex = 0;
+    let startTime = null;
+
+    // Chart data arrays
+    const labels    = [];
+    const angleData = [];
+    const speedData = [];
+    const pwmData   = [];
+
+    // ================================================================
+    // CHART.JS — Academic style: white bg, thin lines, no fill
+    // ================================================================
+    const baseOpts = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { intersect: false, mode: 'index' },
+      scales: {
+        x: {
+          display: true,
+          grid: { color: '#e0e0e0', lineWidth: 0.5 },
+          ticks: { color: '#555', font: { size: 10, family: 'Consolas, monospace' }, maxTicksLimit: 10 },
+          border: { color: '#000' }
+        },
+        y: {
+          grid: { color: '#e0e0e0', lineWidth: 0.5 },
+          ticks: { color: '#555', font: { size: 10, family: 'Consolas, monospace' } },
+          border: { color: '#000' }
+        }
+      },
+      plugins: { legend: { display: false } },
+      elements: {
+        point: { radius: 0 },
+        line:  { borderWidth: 1.5, tension: 0 }
+      }
+    };
+
+    function makeChart(canvasId, color, yLabel, yMin, yMax) {
+      return new Chart(document.getElementById(canvasId), {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: canvasId === 'angleChart' ? angleData :
+                  canvasId === 'speedChart' ? speedData : pwmData,
+            borderColor: color,
+            backgroundColor: 'transparent',
+            fill: false
+          }]
+        },
+        options: {
+          ...baseOpts,
+          scales: {
+            ...baseOpts.scales,
+            y: {
+              ...baseOpts.scales.y,
+              title: { display: true, text: yLabel, color: '#333', font: { size: 10, family: 'Consolas, monospace', weight: 'bold' } },
+              suggestedMin: yMin,
+              suggestedMax: yMax
+            }
+          }
+        }
+      });
+    }
+
+    const angleChart = makeChart('angleChart', '#000000', 'Angle (°)', -15, 15);
+    const speedChart = makeChart('speedChart', '#003399', 'Speed (PPS)', -500, 500);
+    const pwmChart   = makeChart('pwmChart',   '#990000', 'PWM', -160, 160);
+
+    // ================================================================
+    // RAW DATA TABLE
+    // ================================================================
+    const logBody  = document.getElementById('logBody');
+    const tableWrap = document.getElementById('tableWrap');
+
+    function appendTableRow(time, angle, speed, pwm) {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + time + '</td>' +
+        '<td>' + angle + '</td>' +
+        '<td>' + speed + '</td>' +
+        '<td>' + pwm + '</td>';
+      logBody.appendChild(tr);
+
+      // Trim old rows
+      while (logBody.children.length > MAX_TABLE_ROWS) {
+        logBody.removeChild(logBody.firstChild);
+      }
+
+      // Auto-scroll to bottom
+      tableWrap.scrollTop = tableWrap.scrollHeight;
+    }
+
+    // ================================================================
+    // WEBSOCKET
+    // ================================================================
+    function connectWebSocket() {
+      const host = window.location.host || '192.168.4.1';
+      ws = new WebSocket('ws://' + host + '/ws');
+
+      ws.onopen = function() {
+        document.getElementById('wsDot').classList.add('live');
+        document.getElementById('wsLabel').textContent = 'CONNECTED';
+        startTime = Date.now();
+      };
+
+      ws.onclose = function() {
+        document.getElementById('wsDot').classList.remove('live');
+        document.getElementById('wsLabel').textContent = 'DISCONNECTED';
+        setTimeout(connectWebSocket, WS_RECONNECT_MS);
+      };
+
+      ws.onerror = function() { ws.close(); };
+
+      ws.onmessage = function(event) {
+        const msg = event.data;
+
+        // --- TELEMETRY: "D:angle,pwm,speed,status" ---
+        if (msg.startsWith('D:')) {
+          const parts  = msg.substring(2).split(',');
+          const angle  = parseFloat(parts[0]);
+          const pwm    = parseFloat(parts[1]);
+          const speed  = parseFloat(parts[2]);
+          const status = parts[3];
+
+          // Elapsed time in seconds
+          const timeSec = ((Date.now() - startTime) / 1000).toFixed(1);
+
+          // Update charts
+          sampleIndex++;
+          labels.push(timeSec);
+          angleData.push(angle);
+          speedData.push(speed);
+          pwmData.push(pwm);
+
+          while (labels.length > MAX_POINTS) {
+            labels.shift();
+            angleData.shift();
+            speedData.shift();
+            pwmData.shift();
+          }
+
+          angleChart.update();
+          speedChart.update();
+          pwmChart.update();
+
+          // Append to raw log table
+          appendTableRow(timeSec, angle.toFixed(2), Math.round(speed), Math.round(pwm));
+
+          // I2C error indicator
+          const banner = document.getElementById('errorBanner');
+          if (status === 'ERR') {
+            banner.classList.add('show');
+          } else {
+            banner.classList.remove('show');
+          }
+        }
+
+        // --- SYNC PID (on connect) ---
+        else if (msg.startsWith('SYNC_PID:')) {
+          const vals = msg.substring(9).split(',').map(parseFloat);
+          if (vals.length === 6 && vals.every(v => !isNaN(v))) {
+            const ids = ['pv', 'iv', 'dv', 'pa', 'ia', 'da'];
+            ids.forEach((id, i) => {
+              document.getElementById(id + '_num').value = vals[i].toFixed(4);
+            });
+            console.log('[SYNC] PID inputs populated:', vals);
+          }
+        }
+
+        // --- CALIBRATION ---
+        else if (msg === 'CAL_START') {
+          showStatus('Calibrating — hold still...', 'cal');
+          document.getElementById('btnCal').disabled = true;
+        }
+        else if (msg === 'CAL_DONE') {
+          showStatus('Calibration complete.', 'ok');
+          document.getElementById('btnCal').disabled = false;
+          setTimeout(() => clearStatus(), 5000);
+        }
+
+        // --- NVS SAVED ---
+        else if (msg === 'NVS_SAVED') {
+          showStatus('PID saved to NVS.', 'ok');
+          setTimeout(() => clearStatus(), 3000);
+        }
+      };
+    }
+
+    connectWebSocket();
+
+    // ================================================================
+    // PID CONTROLS
+    // ================================================================
+    function sendPID() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) { alert('WebSocket not connected.'); return; }
+      const ids = ['pv', 'iv', 'dv', 'pa', 'ia', 'da'];
+      const vals = ids.map(id => document.getElementById(id + '_num').value);
+      ws.send('PID:' + vals.join(','));
+      showStatus('PID sent (RAM).', 'ok');
+      setTimeout(() => clearStatus(), 2000);
+    }
+
+    function savePID() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) { alert('WebSocket not connected.'); return; }
+      ws.send('SAVE');
+    }
+
+    function doCalibrate() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) { alert('WebSocket not connected.'); return; }
+      if (confirm('Set current position as 0°?\nHold pendulum still for 2-3 seconds.')) {
+        ws.send('CAL');
+      }
+    }
+
+    // Also allow Enter key on any PID input to send immediately
+    document.querySelectorAll('.pid-input').forEach(el => {
+      el.addEventListener('keyup', e => { if (e.key === 'Enter') sendPID(); });
+    });
+
+    // ================================================================
+    // STATUS HELPERS
+    // ================================================================
+    function showStatus(text, cls) {
+      const el = document.getElementById('statusMsg');
+      el.textContent = text;
+      el.className = 'status-msg ' + cls;
+    }
+    function clearStatus() {
+      const el = document.getElementById('statusMsg');
+      el.textContent = '';
+      el.className = 'status-msg';
+    }
+  </script>
+
+</body>
+</html>
