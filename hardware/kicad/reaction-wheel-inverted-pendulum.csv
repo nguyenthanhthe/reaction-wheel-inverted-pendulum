@@ -1,0 +1,7 @@
+"Reference","Qty","Value","DNP","Exclude from BOM","Exclude from Board","Footprint","Datasheet"
+"5V?,12V?","2","GND","","","","TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",""
+"C1,C2,C3","3","C_Small","","","","Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",""
+"ESP32DEVKIT1,MPU6050","2","","","","","",""
+"J6","1","encoder 620rpm","","","","Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical",""
+"TP1,TP2,TP3,TP4","4","TestPoint","","","","TestPoint:TestPoint_Pad_4.0x4.0mm",""
+"U2","1","TB6612FNG","","","","Package_SO:SSOP-24_5.3x8.2mm_P0.65mm","https://toshiba.semicon-storage.com/us/product/linear/motordriver/detail.TB6612FNG.html"

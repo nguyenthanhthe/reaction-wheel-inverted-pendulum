@@ -8,8 +8,8 @@
       "args": [],
       "stopAtEntry": false,
       "externalConsole": true,
-      "cwd": "c:/Users/Admin/Downloads/conlacnguocver2",
-      "program": "c:/Users/Admin/Downloads/conlacnguocver2/build/Debug/outDebug",
+      "cwd": "c:/Users/Admin/OneDrive - TRƯỜNG ĐẠI HỌC CÔNG NGHỆ/Documents/reaction-wheel-inverted-pendulum/arduino ide",
+      "program": "c:/Users/Admin/OneDrive - TRƯỜNG ĐẠI HỌC CÔNG NGHỆ/Documents/reaction-wheel-inverted-pendulum/arduino ide/build/Debug/outDebug",
       "MIMode": "gdb",
       "miDebuggerPath": "gdb",
       "setupCommands": [

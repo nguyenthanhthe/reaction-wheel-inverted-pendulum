@@ -472,7 +472,7 @@
     "pinned_symbol_libs": []
   },
   "meta": {
-    "filename": "conlacnguoc.kicad_pro",
+    "filename": "reaction-wheel-inverted-pendulum.kicad_pro",
     "version": 3
   },
   "net_settings": {
@@ -612,12 +612,24 @@
           "label": "Datasheet",
           "name": "Datasheet",
           "show": true
+        },
+        {
+          "group_by": false,
+          "label": "Description",
+          "name": "Description",
+          "show": false
+        },
+        {
+          "group_by": false,
+          "label": "#",
+          "name": "${ITEM_NUMBER}",
+          "show": false
         }
       ],
       "filter_string": "",
       "group_symbols": true,
       "include_excluded_from_bom": true,
-      "name": "Default Editing",
+      "name": "",
       "sort_asc": true,
       "sort_field": "Reference"
     },
@@ -657,18 +669,18 @@
     "subpart_id_separator": 0,
     "top_level_sheets": [
       {
-        "filename": "conlacnguoc.kicad_sch",
-        "name": "conlacnguoc",
+        "filename": "reaction-wheel-inverted-pendulum.kicad_sch",
+        "name": "reaction-wheel-inverted-pendulum",
         "uuid": "b73becb2-c7bc-43ab-9821-b82367dd22f3"
       }
     ],
-    "used_designators": "U1",
+    "used_designators": "",
     "variants": []
   },
   "sheets": [
     [
       "b73becb2-c7bc-43ab-9821-b82367dd22f3",
-      "Root"
+      "reaction-wheel-inverted-pendulum"
     ]
   ],
   "text_variables": {},

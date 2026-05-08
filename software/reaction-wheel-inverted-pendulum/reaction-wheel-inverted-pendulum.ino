@@ -71,14 +71,17 @@ volatile float Kp_vel = 0.500;
 volatile float Ki_vel = 0.010;
 volatile float Kd_vel = 0.0;
 
-volatile float Kp_ang = 45.0;
-volatile float Ki_ang = 0.0;
-volatile float Kd_ang = 1.8;
+// [LQR UPGRADE] Added LQR constants
+const float K1 = -35.4306f;
+const float K2 = -4.5223f;
+const float K3 = -0.0316f;
+const float MAX_VOLTAGE = 12.0f;
+const float ENCODER_PPR = 211.0f; // TODO: Adjust based on JGA25 gear ratio
 
 portMUX_TYPE pidMux = portMUX_INITIALIZER_UNLOCKED;
 
 float vel_PID_P = 0, vel_PID_I = 0, vel_PID_D = 0, target_angle = 0;
-float ang_PID_P = 0, ang_PID_I = 0, ang_PID_D = 0, PWM_Value = 0;
+float PWM_Value = 0; // [LQR UPGRADE] Removed Angle PID variables
 float currentAppliedPWM = 0.0f; // Slew rate state — actual PWM being sent
 const int DEADBAND_PWM = 30; // Static friction compensation
 
@@ -141,7 +144,7 @@ static inline void emergencyMotorStop() {
   digitalWrite(IN1_PIN, LOW);
   digitalWrite(IN2_PIN, LOW);
   vel_PID_I = 0;
-  ang_PID_I = 0;
+  // [LQR UPGRADE] Removed ang_PID_I reset
   currentAppliedPWM = 0.0f; // Reset slew state — ramp from zero on recovery
 }
 
@@ -204,11 +207,11 @@ void onWsEvent(AsyncWebSocket *wsServer, AsyncWebSocketClient *client,
     char syncBuf[96];
     portENTER_CRITICAL(&pidMux);
     float spv = Kp_vel, siv = Ki_vel, sdv = Kd_vel;
-    float spa = Kp_ang, sia = Ki_ang, sda = Kd_ang;
+    // [LQR UPGRADE] Removed Angle PID variables
     portEXIT_CRITICAL(&pidMux);
     snprintf(syncBuf, sizeof(syncBuf),
-             "SYNC_PID:%.4f,%.4f,%.4f,%.4f,%.4f,%.4f",
-             spv, siv, sdv, spa, sia, sda);
+             "SYNC_PID:%.4f,%.4f,%.4f", // [LQR UPGRADE] Removed Angle PID from sync string
+             spv, siv, sdv);
     client->text(syncBuf);  // Send only to THIS client, not broadcast
 
   } else if (type == WS_EVT_DISCONNECT) {
@@ -230,15 +233,15 @@ void onWsEvent(AsyncWebSocket *wsServer, AsyncWebSocketClient *client,
       // Hot path: fires on every slider input event (~50ms debounce).
       // Writing to NVS here would degrade flash and risk WDT panic.
       if (strncmp(msg, "PID:", 4) == 0) {
-        float pv, iv, dv, pa, ia, da;
-        if (sscanf(msg + 4, "%f,%f,%f,%f,%f,%f", &pv, &iv, &dv, &pa, &ia, &da) == 6) {
+        float pv, iv, dv;
+        // [LQR UPGRADE] Only parse Velocity PID
+        if (sscanf(msg + 4, "%f,%f,%f", &pv, &iv, &dv) == 3) {
           portENTER_CRITICAL(&pidMux);
           Kp_vel = pv;  Ki_vel = iv;  Kd_vel = dv;
-          Kp_ang = pa;  Ki_ang = ia;  Kd_ang = da;
           portEXIT_CRITICAL(&pidMux);
 
-          Serial.printf("[PID] RAM updated: Vel(%.4f,%.4f,%.4f) Ang(%.4f,%.4f,%.4f)\n",
-                        pv, iv, dv, pa, ia, da);
+          Serial.printf("[PID] RAM updated: Vel(%.4f,%.4f,%.4f)\n",
+                        pv, iv, dv);
         }
       }
 
@@ -248,20 +251,18 @@ void onWsEvent(AsyncWebSocket *wsServer, AsyncWebSocketClient *client,
       else if (strncmp(msg, "SAVE", 4) == 0) {
         portENTER_CRITICAL(&pidMux);
         float sv_pv = Kp_vel, sv_iv = Ki_vel, sv_dv = Kd_vel;
-        float sv_pa = Kp_ang, sv_ia = Ki_ang, sv_da = Kd_ang;
+        // [LQR UPGRADE] Removed Angle PID variables
         portEXIT_CRITICAL(&pidMux);
 
         preferences.begin("pendulum", false);
         preferences.putFloat("Kp_vel", sv_pv);
         preferences.putFloat("Ki_vel", sv_iv);
         preferences.putFloat("Kd_vel", sv_dv);
-        preferences.putFloat("Kp_ang", sv_pa);
-        preferences.putFloat("Ki_ang", sv_ia);
-        preferences.putFloat("Kd_ang", sv_da);
+        // [LQR UPGRADE] Removed Angle PID saving logic
         preferences.end();
 
-        Serial.printf("[NVS] PID Saved: Vel(%.4f,%.4f,%.4f) Ang(%.4f,%.4f,%.4f)\n",
-                      sv_pv, sv_iv, sv_dv, sv_pa, sv_ia, sv_da);
+        Serial.printf("[NVS] PID Saved: Vel(%.4f,%.4f,%.4f)\n",
+                      sv_pv, sv_iv, sv_dv);
         wsServer->textAll("NVS_SAVED");
       }
 
@@ -293,7 +294,7 @@ void onWsEvent(AsyncWebSocket *wsServer, AsyncWebSocketClient *client,
               Serial.printf("[CAL] New offset: %.2f° — saved to NVS\n", angleOffset);
 
               vel_PID_I = 0; // Reset integrators to prevent lurch
-              ang_PID_I = 0;
+              // [LQR UPGRADE] Removed ang_PID_I reset
               isCalibrating = false;
 
               ws.textAll("CAL_DONE");
@@ -520,7 +521,7 @@ void controlLoopTask(void *pvParameters) {
     // Clean start: all integrators and slew state zeroed to prevent lurch.
     if (!isBalancing && fabsf(currentAngle) < ARMING_ZONE_DEG) {
       isBalancing = true;
-      ang_PID_I = 0;
+      // [LQR UPGRADE] Removed ang_PID_I reset
       vel_PID_I = 0;
       currentAppliedPWM = 0.0f;
       target_angle = 0.0f;
@@ -552,9 +553,7 @@ void controlLoopTask(void *pvParameters) {
     float local_Kp_vel = Kp_vel;
     float local_Ki_vel = Ki_vel;
     float local_Kd_vel = Kd_vel;
-    float local_Kp_ang = Kp_ang;
-    float local_Ki_ang = Ki_ang;
-    float local_Kd_ang = Kd_ang;
+    // [LQR UPGRADE] Removed local angle PID parameters
     portEXIT_CRITICAL(&pidMux);
 
     // ================================================================
@@ -607,30 +606,22 @@ void controlLoopTask(void *pvParameters) {
       // so the inner loop always has a valid setpoint.
 
       // ============================================================
-      // 4. INNER LOOP: ANGLE CONTROLLER @ 100Hz
-      //    Input: currentAngle | Setpoint: target_angle
+      // 4. INNER LOOP: LQR CONTROLLER @ 100Hz [LQR UPGRADE]
+      //    Input: currentAngle, filteredGyroRate, wheelSpeedPPS
+      //    Setpoint: target_angle (from outer loop)
       // ============================================================
-      float ang_error = target_angle - currentAngle;
+      
+      // [LQR UPGRADE] Strict SI Units Conversion
+      float theta_rad = currentAngle * (PI / 180.0f);
+      float target_theta_rad = target_angle * (PI / 180.0f);
+      float theta_dot_rad = filteredGyroRate * (PI / 180.0f);
+      float phi_dot_rad = (wheelSpeedPPS / ENCODER_PPR) * 2.0f * PI;
 
-      ang_PID_P = local_Kp_ang * ang_error;
-      ang_PID_D = local_Kd_ang * (-filteredGyroRate);
+      // [LQR UPGRADE] LQR Control Law (Tracking reference from Outer Loop)
+      float u_volts = -(K1 * (theta_rad - target_theta_rad) + K2 * theta_dot_rad + K3 * phi_dot_rad);
 
-      float cand_ang_I = ang_PID_I + (local_Ki_ang * ang_error * dt);
-      float cand_PWM = -(ang_PID_P + cand_ang_I + ang_PID_D);
-
-      // Dynamic anti-windup for inner loop — synced to MAX_SAFE_PWM
-      // (Integrator must not wind up against a limit the slew limiter
-      //  will never let it reach — otherwise recovery takes too long)
-      if (cand_PWM >= (float)MAX_SAFE_PWM && ang_error < 0) {
-        // Positive saturation — freeze integrator
-      } else if (cand_PWM <= -(float)MAX_SAFE_PWM && ang_error > 0) {
-        // Negative saturation — freeze integrator
-      } else {
-        ang_PID_I = cand_ang_I;
-      }
-      ang_PID_I = constrain(ang_PID_I, -(float)MAX_SAFE_PWM, (float)MAX_SAFE_PWM);
-
-      PWM_Value = -(ang_PID_P + ang_PID_I + ang_PID_D);
+      // [LQR UPGRADE] Convert Voltage to PWM
+      PWM_Value = (u_volts / MAX_VOLTAGE) * MAX_SAFE_PWM;
       PWM_Value = constrain(PWM_Value, -(float)MAX_SAFE_PWM, (float)MAX_SAFE_PWM);
 
       // ============================================================
@@ -653,7 +644,7 @@ void controlLoopTask(void *pvParameters) {
         analogWrite(PWM_PIN, 0);
         currentAppliedPWM = 0.0f;
         vel_PID_I = 0;
-        ang_PID_I = 0;
+        // [LQR UPGRADE] Removed ang_PID_I reset
 
       } else {
         // ACTIVE ZONE — PID drives the motor through slew limiter
@@ -740,7 +731,7 @@ void controlLoopTask(void *pvParameters) {
         digitalWrite(IN2_PIN, LOW);
         analogWrite(PWM_PIN, 0);
         vel_PID_I = 0;
-        ang_PID_I = 0;
+        // [LQR UPGRADE] Removed ang_PID_I reset
       } else {
         // Still ramping down — maintain direction
         // NOTE: IN1/IN2 swapped — matches ACTIVE state phase correction
@@ -773,10 +764,7 @@ void setup() {
   angleOffset = preferences.getFloat("offset", 0.0);
 
   // Load cascade PID gains — safe, pre-tested baseline defaults
-  // Angle PID (Inner @ 100Hz): Aggressive proportional, zero integral, moderate damping
-  Kp_ang = preferences.getFloat("Kp_ang", 45.0f);
-  Ki_ang = preferences.getFloat("Ki_ang", 0.0f);
-  Kd_ang = preferences.getFloat("Kd_ang", 1.8f);
+  // [LQR UPGRADE] Removed Angle PID loading
   // Velocity PID (Outer @ 20Hz): Gentle corrections to avoid exciting inner loop
   Kp_vel = preferences.getFloat("Kp_vel", 0.500f);
   Ki_vel = preferences.getFloat("Ki_vel", 0.010f);
@@ -784,7 +772,7 @@ void setup() {
   preferences.end();
 
   Serial.printf("[NVS] Loaded angleOffset: %.2f°\n", angleOffset);
-  Serial.printf("[NVS] Loaded PID Ang(Kp=%.4f, Ki=%.4f, Kd=%.4f) @ 100Hz\n", Kp_ang, Ki_ang, Kd_ang);
+  // [LQR UPGRADE] Removed Angle PID loading print
   Serial.printf("[NVS] Loaded PID Vel(Kp=%.4f, Ki=%.4f, Kd=%.4f) @ 20Hz\n", Kp_vel, Ki_vel, Kd_vel);
 
   // ----------------------------------------------------------------
